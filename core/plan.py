@@ -96,3 +96,25 @@ def construir_plan(req: dict, contar_gateway: bool = True, simultaneidad: float 
 
     return {"filas_vlsm": filas, "routers": routers, "tabla": tabla,
             "ancho_banda": bw_enlaces, "demanda_sedes": bw_sedes, "advertencias": adv}
+
+
+def sugerir_red_base(req: dict, *args, **kwargs) -> str | None:
+    """Si el plan no cabe en la red base, devuelve la red más pequeña que sí lo admite, manteniendo la
+    misma dirección de inicio (alineada a su nuevo prefijo). Prueba /n-1, /n-2, ... hasta /8 con el
+    mismo algoritmo VLSM, así que la sugerencia siempre es un plan válido. None si nada sirve."""
+    import ipaddress
+
+    from .vlsm import ErrorVLSM
+
+    try:
+        base = ipaddress.IPv4Network(req["red_base"], strict=False)
+    except (ValueError, KeyError):
+        return None
+    for p in range(base.prefixlen - 1, 7, -1):
+        candidata = str(ipaddress.IPv4Network((base.network_address, p), strict=False))
+        try:
+            construir_plan({**req, "red_base": candidata}, *args, **kwargs)
+            return candidata
+        except ErrorVLSM:
+            continue
+    return None

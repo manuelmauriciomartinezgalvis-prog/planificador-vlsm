@@ -19,7 +19,7 @@ from core.extractor_reglas import extraer_por_reglas
 from core.ios import comandos_verificacion, generar_todas
 from core.llm import ErrorLLM, extraer_con_llm
 from core.modelo import SERVICIOS_VALIDOS, normalizar
-from core.plan import construir_plan
+from core.plan import construir_plan, sugerir_red_base
 from core import ui
 from core.vlsm import ErrorVLSM, operaciones_and_or
 
@@ -196,6 +196,21 @@ if ss.req:
         plan = construir_plan(req, contar_gateway, simult, sobrecarga, kbps)
     except ErrorVLSM as e:
         st.error(f"Error en el cálculo VLSM: {e}")
+        sugerida = sugerir_red_base(req, contar_gateway, simult, sobrecarga, kbps)
+        if sugerida:
+            red_sug = ipaddress.IPv4Network(sugerida)
+            nota = ""
+            if red_sug.network_address != ipaddress.IPv4Network(req["red_base"], strict=False).network_address:
+                nota = (f" Empieza en {red_sug.network_address} porque un /{red_sug.prefixlen} debe estar "
+                        f"alineado a un múltiplo de su tamaño.")
+            st.info(f"💡 Sugerencia: la red más pequeña que alcanza es **{sugerida}** "
+                    f"({red_sug.num_addresses} direcciones).{nota} La calcula el mismo algoritmo VLSM, no la IA.")
+            if st.button(f"🔧 Ajustar a {sugerida} y calcular", type="primary"):
+                ajustado = {**req, "red_base": sugerida}
+                ss.req, ss.borrador = ajustado, dict(ajustado)
+                ss.version += 1
+                st.rerun()
+        ui.pie()
         st.stop()
     configs = generar_todas(plan, req, clave_enable=clave_enable, clave_lineas=clave_lineas,
                            clave_chap=clave_chap)

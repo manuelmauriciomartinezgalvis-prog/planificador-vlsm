@@ -119,3 +119,18 @@ if __name__ == "__main__":
         if nombre.startswith("test_"):
             f()
             print("OK", nombre)
+
+
+def test_sugerir_red_base_cuando_no_cabe():
+    from core.plan import sugerir_red_base
+    req, _ = _plan("Sede principal con 120 hosts, dos sucursales de 50 y 20, enlaces seriales con PPP, "
+                   "OSPF en área 0. Usar la red 192.168.10.0/24.")
+    req = {**req, "lans": [{**l, "hosts": l["hosts"] * 2} for l in req["lans"]]}
+    try:
+        construir_plan(req)
+        raise AssertionError("debía no caber en un /24")
+    except ErrorVLSM:
+        pass
+    sugerida = sugerir_red_base(req)
+    assert sugerida == "192.168.10.0/23"
+    construir_plan({**req, "red_base": sugerida})  # la sugerencia sí cabe

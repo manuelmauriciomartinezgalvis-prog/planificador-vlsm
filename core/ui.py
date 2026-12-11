@@ -107,7 +107,7 @@ header[data-testid="stHeader"] { background: transparent; }
 }
 .kpi .l { color: var(--tenue); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .kpi .v { font-size: 27px; font-weight: 800; color: var(--tinta); margin-top: 4px; letter-spacing: -0.01em;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  overflow-wrap: anywhere; line-height: 1.15; }
 .kpi .v.c { color: var(--azul); }
 .barra { height: 7px; border-radius: 99px; background: #E3EAF3; margin-top: 10px; overflow: hidden; }
 .barra > span { display: block; height: 100%; border-radius: 99px;
@@ -173,6 +173,7 @@ section[data-testid="stSidebar"] h2 { font-size: 15px !important; letter-spacing
 @media (max-width: 800px) {
   .hero { padding: 24px 20px; } .hero h1 { font-size: 32px; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi .v { font-size: 22px; }
 }
 </style>
 """
