@@ -2,6 +2,9 @@
 
 **Telemática II (167264) · Miniproyecto TII-2 · Universidad de Pamplona**
 
+🌐 **App en línea:** https://planificador-vlsm-tii2.streamlit.app
+(si muestra "Zzzz", pulse *"Yes, get this app back up!"* y espere cerca de un minuto)
+
 El usuario describe una red en español (*"sede principal con 120 hosts, dos sucursales de
 50 y 20, enlaces seriales con PPP, OSPF en área 0"*) y la aplicación entrega:
 
