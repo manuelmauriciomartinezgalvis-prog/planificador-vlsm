@@ -20,6 +20,7 @@ from core.ios import comandos_verificacion, generar_todas
 from core.llm import ErrorLLM, extraer_con_llm
 from core.modelo import SERVICIOS_VALIDOS, normalizar
 from core.plan import construir_plan
+from core import ui
 from core.vlsm import ErrorVLSM, operaciones_and_or
 
 def clave_entorno(nombre: str) -> str:
@@ -57,7 +58,8 @@ def campo_clave(nombre: str) -> str:
     return escrita or del_servidor
 
 
-st.set_page_config(page_title="Planificador VLSM + IOS", page_icon="🌐", layout="wide")
+st.set_page_config(page_title="Planificador VLSM + IOS", page_icon="🛰️", layout="wide")
+ui.estilos()
 ss = st.session_state
 ss.setdefault("borrador", None)
 ss.setdefault("version", 0)
@@ -66,7 +68,8 @@ ss.setdefault("origen", "")
 
 # ----------------------------------------------------------------------------- barra lateral
 with st.sidebar:
-    st.header("⚙️ Interpretación (IA)")
+    ui.marca_lateral()
+    st.header("✦ Motor de IA")
     proveedor = st.selectbox("Motor de extracción",
                              ["Gemini", "OpenAI / compatible", "Ollama (local)", "Reglas (sin IA)"])
     modelo, api_key, base_url = "", "", ""
@@ -82,7 +85,7 @@ with st.sidebar:
         modelo = st.text_input("Modelo", "llama3.1")
         base_url = st.text_input("URL de Ollama", "http://localhost:11434")
 
-    st.header("📐 Parámetros del cálculo")
+    st.header("📐 Parámetros")
     contar_gateway = st.checkbox("Reservar una IP para el gateway en cada LAN", True,
                                  help="Si está activo, una LAN de 62 hosts necesita 63 direcciones útiles.")
     simult = st.slider("Simultaneidad de usuarios", 0.05, 1.0, 0.30, 0.05)
@@ -95,17 +98,15 @@ with st.sidebar:
     clave_lineas = st.text_input("consola / vty", "cisco")
     clave_chap = st.text_input("CHAP", "cisco123")
 
-st.title("🌐 Planificador VLSM en lenguaje natural")
-st.caption("Telemática II · TII-2 — la IA interpreta el texto; el VLSM, el ancho de banda y los "
-           "comandos IOS los calcula código determinista.")
+ui.hero()
 
 # ----------------------------------------------------------------------------- paso 1
-st.subheader("1. Describa la red")
+ui.paso(1, "Describe tu red", "En lenguaje natural: sedes, hosts, enlaces, protocolo y encapsulamiento.")
 ejemplo = ("Sede principal con 120 hosts, dos sucursales de 50 y 20, enlaces seriales con PPP, "
            "OSPF en área 0. Usar la red 192.168.10.0/24.")
-texto = st.text_area("Descripción", ejemplo, height=110)
+texto = st.text_area("Descripción", ejemplo, height=120, label_visibility="collapsed")
 
-if st.button("🤖 Interpretar descripción", type="primary"):
+if st.button("✦ Interpretar con IA", type="primary"):
     borrador, origen = None, ""
     if proveedor != "Reglas (sin IA)":
         clave_prov = {"Gemini": "gemini", "OpenAI / compatible": "openai", "Ollama (local)": "ollama"}[proveedor]
@@ -125,8 +126,8 @@ if st.button("🤖 Interpretar descripción", type="primary"):
 if ss.borrador:
     b = ss.borrador
     v = ss.version
-    st.subheader("2. Confirme o corrija los requisitos extraídos")
-    st.caption(f"Extraído con: **{ss.origen}**. Revise y edite antes de calcular.")
+    ui.paso(2, "Confirma los requisitos", "La IA propone; tú revisas y corriges antes de calcular.")
+    ui.origen(ss.origen)
 
     c1, c2, c3, c4 = st.columns(4)
     red_base = c1.text_input("Red base", b["red_base"], key=f"rb{v}")
@@ -166,7 +167,7 @@ if ss.borrador:
                                 column_config={"medio": st.column_config.SelectboxColumn(
                                     options=["serial", "ethernet"])})
 
-    if st.button("✅ Confirmar requisitos y calcular", type="primary"):
+    if st.button("⚡ Confirmar y calcular", type="primary"):
         limpio = lambda df: [{k: (None if pd.isna(x) else x) for k, x in fila.items()}
                              for fila in df.to_dict("records")]
         nuevo = {
@@ -201,7 +202,7 @@ if ss.req:
     for a in plan["advertencias"]:
         st.warning(a)
 
-    st.subheader("3. Resultados")
+    ui.paso(3, "Resultados", "Calculados por código determinista: sin direcciones ni comandos inventados.")
     t1, t2, t3, t4, t5, t6 = st.tabs(["📋 Tabla VLSM", "🔢 AND / OR", "🗺️ Diagrama",
                                       "📶 Ancho de banda", "🖥️ Configuración IOS", "💾 Exportar"])
 
@@ -217,10 +218,10 @@ if ss.req:
     with t1:
         usadas = sum(f["salto_bloque"] for f in plan["filas_vlsm"])
         total = ipaddress.IPv4Network(req["red_base"]).num_addresses
-        m1, m2, m3 = st.columns(3)
-        m1.metric("Red base", req["red_base"])
-        m2.metric("Direcciones asignadas", f"{usadas} / {total}")
-        m3.metric("Uso del espacio", f"{100 * usadas / total:.1f} %")
+        ui.kpis([("Red base", req["red_base"], None),
+                 ("Subredes", str(len(plan["filas_vlsm"])), None),
+                 ("Direcciones asignadas", f"{usadas} / {total}", usadas / total),
+                 ("Uso del espacio", f"{100 * usadas / total:.1f} %", usadas / total)])
         st.dataframe(df_vlsm, width="stretch", hide_index=True)
         st.markdown("**Tabla de direccionamiento**")
         st.dataframe(df_tabla, width="stretch", hide_index=True)
@@ -267,3 +268,5 @@ if ss.req:
                            "tabla_vlsm.csv", "text/csv")
         st.download_button("⬇️ Tabla de direccionamiento (CSV)", df_tabla.to_csv(index=False).encode("utf-8-sig"),
                            "tabla_direccionamiento.csv", "text/csv")
+
+ui.pie()

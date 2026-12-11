@@ -33,24 +33,33 @@ def dibujar_topologia(plan: dict, req: dict):
 
     pos = nx.spring_layout(G, seed=7, k=1.2)
     fig, ax = plt.subplots(figsize=(10, 7))
+    fondo = "#FFFFFF"
+    fig.patch.set_facecolor(fondo)
+    ax.set_facecolor(fondo)
     nodos_r = [n for n, d in G.nodes(data=True) if d.get("tipo") == "router"]
     nodos_l = [n for n, d in G.nodes(data=True) if d.get("tipo") == "lan"]
     wan = [(u, v) for u, v, d in G.edges(data=True) if d.get("wan")]
     lan = [(u, v) for u, v, d in G.edges(data=True) if not d.get("wan")]
-    nx.draw_networkx_edges(G, pos, edgelist=wan, width=2.5, edge_color="#c0392b", style="dashed", ax=ax)
-    nx.draw_networkx_edges(G, pos, edgelist=lan, width=1.5, edge_color="#7f8c8d", ax=ax)
-    nx.draw_networkx_nodes(G, pos, nodelist=nodos_r, node_color="#2e86c1", node_size=1400, node_shape="o", ax=ax)
-    nx.draw_networkx_nodes(G, pos, nodelist=nodos_l, node_color="#abebc6", node_size=2600, node_shape="s", ax=ax)
+    # halo de los enlaces WAN y luego el enlace
+    nx.draw_networkx_edges(G, pos, edgelist=wan, width=9, edge_color="#0284C7", alpha=0.12, ax=ax)
+    nx.draw_networkx_edges(G, pos, edgelist=wan, width=2.8, edge_color="#0369A1", style="dashed", ax=ax)
+    nx.draw_networkx_edges(G, pos, edgelist=lan, width=1.6, edge_color="#94A3B8", ax=ax)
+    nx.draw_networkx_nodes(G, pos, nodelist=nodos_r, node_color="#1D4ED8", node_size=2600, alpha=0.12, ax=ax)
+    nx.draw_networkx_nodes(G, pos, nodelist=nodos_r, node_color="#1D4ED8", node_size=1400, node_shape="o",
+                           edgecolors="#0B2A6B", linewidths=1.6, ax=ax)
+    nx.draw_networkx_nodes(G, pos, nodelist=nodos_l, node_color="#ECFDF5", node_size=2800, node_shape="s",
+                           edgecolors="#047857", linewidths=1.4, ax=ax)
     pos_etq = {n: (x, y - 0.11) for n, (x, y) in pos.items()}
-    nx.draw_networkx_labels(G, pos_etq, labels={n: n for n in nodos_r}, font_color="#1b4f72", font_size=9,
+    nx.draw_networkx_labels(G, pos_etq, labels={n: n for n in nodos_r}, font_color="#0B1A33", font_size=9,
                             font_weight="bold", ax=ax,
-                            bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.8, "pad": 1})
+                            bbox={"facecolor": fondo, "edgecolor": "none", "alpha": 0.85, "pad": 1.5})
     nx.draw_networkx_labels(G, pos, labels={n: "R" for n in nodos_r}, font_color="white", font_size=12,
                             font_weight="bold", ax=ax)
-    nx.draw_networkx_labels(G, pos, labels={n: n for n in nodos_l}, font_size=7, ax=ax)
-    nx.draw_networkx_edge_labels(G, pos, edge_labels=etiquetas_aristas, font_size=7, ax=ax)
+    nx.draw_networkx_labels(G, pos, labels={n: n for n in nodos_l}, font_size=7, font_color="#064E3B", ax=ax)
+    nx.draw_networkx_edge_labels(G, pos, edge_labels=etiquetas_aristas, font_size=7, font_color="#0C4A6E",
+                                 bbox={"facecolor": fondo, "edgecolor": "none", "alpha": 0.85, "pad": 1}, ax=ax)
     ax.set_title(f"Topología — {req['enrutamiento']['protocolo']} / {req['encapsulamiento']} "
-                 f"(rojo: WAN, gris: LAN)")
+                 f"(azul: WAN, gris: LAN)", color="#0B1A33", fontsize=13, fontweight="bold")
     ax.axis("off")
     fig.tight_layout()
     return fig
