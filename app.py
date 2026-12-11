@@ -16,6 +16,8 @@ import streamlit as st
 from core.ancho_banda import KBPS_SERVICIO
 from core.diagrama import dibujar_topologia
 from core.extractor_reglas import extraer_por_reglas
+
+MODELO_GEMINI_RESPALDO = "gemini-flash-lite-latest"  # más liviano y rápido
 from core.ios import comandos_verificacion, generar_todas
 from core.llm import ErrorLLM, extraer_con_llm
 from core.modelo import SERVICIOS_VALIDOS, normalizar
@@ -110,12 +112,26 @@ if st.button("✦ Interpretar con IA", type="primary"):
     borrador, origen = None, ""
     if proveedor != "Reglas (sin IA)":
         clave_prov = {"Gemini": "gemini", "OpenAI / compatible": "openai", "Ollama (local)": "ollama"}[proveedor]
-        try:
-            with st.spinner("Consultando al modelo de lenguaje (máx. 30 s; si tarda más se usan las reglas)..."):
-                borrador = extraer_con_llm(texto, clave_prov, modelo, api_key, base_url)
-            origen = f"LLM ({proveedor} · {modelo})"
-        except (ErrorLLM, Exception) as e:  # noqa: BLE001
-            st.warning(f"No se pudo usar el LLM: {e}. Se usa el extractor por reglas.")
+        # Si el modelo principal de Gemini está lento o saturado, se prueba uno más liviano
+        # antes de caer al extractor por reglas.
+        intentos = [(modelo, 15)]
+        if clave_prov == "gemini" and modelo != MODELO_GEMINI_RESPALDO:
+            intentos.append((MODELO_GEMINI_RESPALDO, 20))
+        else:
+            intentos = [(modelo, 30)]
+        errores = []
+        for mod, espera in intentos:
+            try:
+                with st.spinner(f"Consultando al modelo de lenguaje ({mod}, máx. {espera} s)..."):
+                    borrador = extraer_con_llm(texto, clave_prov, mod, api_key, base_url, timeout=espera)
+                origen = f"LLM ({proveedor} · {mod})"
+                break
+            except (ErrorLLM, Exception) as e:  # noqa: BLE001
+                errores.append(f"{mod}: {e}")
+        if borrador is None:
+            st.warning("No se pudo usar el LLM (" + " | ".join(errores) + "). Se usa el extractor por reglas.")
+        elif len(errores) > 0:
+            st.info(f"{modelo} no respondió a tiempo o estaba saturado; se usó el modelo de respaldo {MODELO_GEMINI_RESPALDO}.")
     if borrador is None:
         borrador, origen = extraer_por_reglas(texto), "Reglas (sin IA)"
     borrador, _, _ = normalizar(borrador)
