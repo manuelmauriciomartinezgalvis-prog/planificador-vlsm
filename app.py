@@ -111,7 +111,7 @@ if st.button("✦ Interpretar con IA", type="primary"):
     if proveedor != "Reglas (sin IA)":
         clave_prov = {"Gemini": "gemini", "OpenAI / compatible": "openai", "Ollama (local)": "ollama"}[proveedor]
         try:
-            with st.spinner("Consultando al modelo de lenguaje..."):
+            with st.spinner("Consultando al modelo de lenguaje (máx. 30 s; si tarda más se usan las reglas)..."):
                 borrador = extraer_con_llm(texto, clave_prov, modelo, api_key, base_url)
             origen = f"LLM ({proveedor} · {modelo})"
         except (ErrorLLM, Exception) as e:  # noqa: BLE001

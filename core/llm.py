@@ -77,27 +77,41 @@ def _mensajes(descripcion: str) -> list:
     ]
 
 
-REINTENTOS = 3  # para 429 (límite de peticiones) y 5xx (modelo saturado)
+REINTENTOS = 3  # solo para 429 (límite de peticiones) y 5xx (modelo saturado)
+TIMEOUT_POR_DEFECTO = 30  # s; si el modelo tarda más, la app pasa al extractor por reglas
 
 
 def _post(url, cuerpo, timeout, headers=None, nombre="El servicio"):
-    """POST con reintentos y espera creciente; convierte errores de red en ErrorLLM."""
+    """POST con reintentos y espera creciente; convierte errores de red en ErrorLLM.
+
+    Un timeout NO se reintenta: si el modelo está lento, reintentar solo duplica la espera.
+    Es mejor fallar rápido y que la app use el extractor por reglas.
+    """
     ultimo = ""
     for intento in range(REINTENTOS):
         try:
             r = requests.post(url, headers=headers or {}, json=cuerpo, timeout=timeout)
-        except requests.Timeout:
-            ultimo = f"{nombre} no respondió en {timeout} s."
+        except requests.Timeout as e:
+            raise ErrorLLM(f"{nombre} no respondió en {timeout} s.") from e
         except requests.ConnectionError as e:
             raise ErrorLLM(f"No se pudo conectar con {nombre}: revise la conexión a internet.") from e
-        else:
-            if r.status_code == 200:
-                return r
-            ultimo = f"{nombre} respondió {r.status_code}: {r.text[:300]}"
-            if r.status_code not in (429, 500, 502, 503, 504):
-                raise ErrorLLM(ultimo)
-        time.sleep(2 * (intento + 1))
+        if r.status_code == 200:
+            return r
+        ultimo = f"{nombre} respondió {r.status_code}: {r.text[:300]}"
+        if r.status_code not in (429, 500, 502, 503, 504):
+            raise ErrorLLM(ultimo)
+        time.sleep(1.5 * (intento + 1))
     raise ErrorLLM(ultimo + f" (tras {REINTENTOS} intentos)")
+
+
+def _config_razonamiento(modelo):
+    """Extraer un JSON no necesita razonamiento largo: se pide el mínimo para responder rápido."""
+    m = modelo.lower()
+    if m.startswith("gemini-2.5"):
+        return {"thinkingBudget": 0} if "flash" in m else {"thinkingBudget": 128}
+    if m.startswith("gemini-3"):
+        return {"thinkingLevel": "low"}
+    return None
 
 
 def _gemini(descripcion, api_key, modelo, timeout):
@@ -106,12 +120,24 @@ def _gemini(descripcion, api_key, modelo, timeout):
     for m in _mensajes(descripcion)[1:]:
         contenido.append({"role": "model" if m["role"] == "assistant" else "user",
                           "parts": [{"text": m["content"]}]})
+    config = {"temperature": 0, "responseMimeType": "application/json"}
+    razonamiento = _config_razonamiento(modelo)
+    if razonamiento:
+        config["thinkingConfig"] = razonamiento
     cuerpo = {
         "systemInstruction": {"parts": [{"text": PROMPT_SISTEMA}]},
         "contents": contenido,
-        "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
+        "generationConfig": config,
     }
-    r = _post(url, cuerpo, timeout, headers={"x-goog-api-key": api_key}, nombre="Gemini")
+    cabeceras = {"x-goog-api-key": api_key}
+    try:
+        r = _post(url, cuerpo, timeout, headers=cabeceras, nombre="Gemini")
+    except ErrorLLM as e:
+        # Si el modelo no acepta thinkingConfig, se repite la consulta sin él.
+        if not razonamiento or "400" not in str(e) or "think" not in str(e).lower():
+            raise
+        config.pop("thinkingConfig")
+        r = _post(url, cuerpo, timeout, headers=cabeceras, nombre="Gemini")
     try:
         return r.json()["candidates"][0]["content"]["parts"][0]["text"]
     except (KeyError, IndexError) as e:
@@ -140,7 +166,7 @@ def _ollama(descripcion, modelo, timeout, base_url):
 
 
 def extraer_con_llm(descripcion: str, proveedor: str, modelo: str, api_key: str = "",
-                    base_url: str = "", timeout: int = 60) -> dict:
+                    base_url: str = "", timeout: int = TIMEOUT_POR_DEFECTO) -> dict:
     proveedor = proveedor.lower()
     if proveedor == "gemini":
         if not api_key:
@@ -151,7 +177,8 @@ def extraer_con_llm(descripcion: str, proveedor: str, modelo: str, api_key: str 
             raise ErrorLLM("Falta la API key.")
         texto = _openai(descripcion, api_key, modelo, timeout, base_url or "https://api.openai.com/v1")
     elif proveedor == "ollama":
-        texto = _ollama(descripcion, modelo, timeout, base_url or "http://localhost:11434")
+        # Un modelo local puede ser lento en un computador modesto: se le da más margen.
+        texto = _ollama(descripcion, modelo, max(timeout, 120), base_url or "http://localhost:11434")
     else:
         raise ErrorLLM(f"Proveedor desconocido: {proveedor}")
     return _extraer_json(texto)
